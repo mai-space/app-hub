@@ -1,0 +1,27 @@
+# Build
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+
+# Lokale Daten und Geheimnisse – nie ins Repo
+/data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+.env
+.env.*
+!.env.example
+
+# Editor
+.idea/
+.vscode/
+.DS_Store
+
+# Dart/Flutter (Client-Paket)
+.dart_tool/
+.packages
+pubspec.lock
+build/
