@@ -1,0 +1,43 @@
+name: dart-client
+
+on:
+  push:
+    branches: [main]
+    paths: ["clients/dart/**", "server/**", "docs/test-vectors.json", ".github/workflows/dart-client.yml"]
+  pull_request:
+    paths: ["clients/dart/**", "server/**", "docs/test-vectors.json", ".github/workflows/dart-client.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: clients/dart/mai_hub_client
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
+      - run: dart pub get
+      - run: dart analyze --fatal-infos
+      - name: Server für den Ende-zu-Ende-Test starten
+        working-directory: server
+        run: |
+          go build -o /tmp/mai-hub ./cmd/mai-hub
+          HUB_DATA_DIR=/tmp/hubdata HUB_SETUP_CODE=ci-setup /tmp/mai-hub > /tmp/hub.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/healthz && break; sleep 1; done
+      - name: Prüfwerte + Ende-zu-Ende gegen den Server
+        env:
+          HUB_E2E_URL: http://localhost:8080
+          HUB_E2E_SETUP: ci-setup
+        run: dart test
+      - if: failure()
+        run: cat /tmp/hub.log

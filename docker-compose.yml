@@ -1,0 +1,49 @@
+# Mai Hub für die Familie.
+#
+#   cp .env.example .env    # Werte anpassen
+#   docker compose up -d                    # nur Sync
+#   docker compose --profile ai up -d       # Sync + lokale KI (Ollama mit Gemma 4)
+#
+# Erstes Konto: Einrichtungscode steht im Log (docker compose logs hub)
+# oder wird über HUB_SETUP_CODE vorgegeben.
+services:
+  hub:
+    image: ghcr.io/mai-space/mai-hub:latest
+    build: ./server
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HUB_ADDR: ":8080"
+      HUB_DATA_DIR: /data
+    volumes:
+      - hub-data:/data
+    ports:
+      # Standard nur lokal; davor gehört ein Reverse-Proxy mit TLS (siehe docs/OPERATIONS.md).
+      - "${HUB_BIND:-127.0.0.1}:${HUB_PORT:-8080}:8080"
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    # Kein Port nach außen: nur der Hub spricht mit dem Modell.
+    # GPU (NVIDIA): auskommentieren
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # Lädt das Modell einmalig herunter (danach beendet).
+  ollama-pull:
+    image: ollama/ollama:latest
+    profiles: ["ai"]
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["/bin/sh", "-c", "sleep 3 && ollama pull ${HUB_AI_MODEL:-gemma4}"]
+    restart: "no"
+
+volumes:
+  hub-data:
+  ollama-models:
