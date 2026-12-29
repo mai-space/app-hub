@@ -140,6 +140,54 @@ class HubSync {
     }
   }
 
+  /// Geteilten Space anlegen (§ 7.3), z. B. die Akte eines Kindes für beide
+  /// Eltern. Wraps gehen sofort an alle [members], deren Identität sich
+  /// holen lässt; fehlende ergänzt später [maintain]. [meta] wird mit dem
+  /// Schlüssel der Epoche 1 verschlüsselt (aad `mai-hub-1/meta|<space>`).
+  Future<Map<String, dynamic>> createSharedSpace({
+    String? familyId,
+    List<String> members = const [],
+    Map<String, dynamic>? meta,
+    String? app,
+  }) async {
+    final a = app ?? account.app;
+    final id = 'spc_${toHex(HubCrypto.randomBytes(16))}';
+    final key = HubCrypto.randomBytes(32);
+    final wraps = [await _wrap(id, 1, key, account.userId, account.identity.public.encPk)];
+    final others = [for (final m in members) if (m != account.userId) m];
+    for (final m in others) {
+      try {
+        wraps.add(await _wrap(id, 1, key, m, (await identityOf(m)).encPk));
+      } on IdentityChangedException {
+        // erst nach Bestätigung durch den Nutzer
+      }
+    }
+    final s = await api.createSpace({
+      'space_id': id, 'app': a, 'kind': 'shared', if (familyId != null) 'family_id': familyId,
+      'members': others, 'wraps': wraps,
+      if (meta != null) 'meta': b64u(await HubCrypto.sealSym(key, utf8Bytes(jsonEncode(meta)), HubCrypto.metaAad(id))),
+    });
+    _keys[id] = SpaceKeys(id, {1: key}, await HubCrypto.recordIdKey(key, id));
+    return s;
+  }
+
+  /// Meta eines Space entschlüsseln (Schlüssel der Epoche 1); null ohne Meta.
+  Future<Map<String, dynamic>?> openMeta(Map<String, dynamic> space) async {
+    final raw = space['meta'];
+    if (raw is! String || raw.isEmpty) return null;
+    final id = space['space_id'] as String;
+    final k = await keys(id);
+    final pt = await HubCrypto.openSym(k.keys[1]!, unb64u(raw), HubCrypto.metaAad(id));
+    return (jsonDecode(utf8.decode(pt)) as Map).cast<String, dynamic>();
+  }
+
+  /// Meta eines Space setzen (Schlüssel der Epoche 1).
+  Future<Map<String, dynamic>> setMeta(String spaceId, Map<String, dynamic> meta) async {
+    final k = await keys(spaceId);
+    final ct = await HubCrypto.sealSym(k.keys[1]!, utf8Bytes(jsonEncode(meta)), HubCrypto.metaAad(spaceId));
+    return api.setSpaceMeta(spaceId, b64u(ct));
+  }
+
   Future<Map<String, dynamic>> _wrap(String spaceId, int epoch, List<int> key, String recipient, List<int> encPk) async {
     final ctx = HubCrypto.spaceKeyContext(spaceId, epoch, recipient);
     final wrapped = await HubCrypto.sealPk(encPk, key, ctx);

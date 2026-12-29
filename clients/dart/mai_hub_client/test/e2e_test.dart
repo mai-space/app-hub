@@ -111,6 +111,20 @@ void main() {
     expect(aStore.rows['task/laundry']!['data'], {'title': 'Wäsche (Sam)'});
     expect(sStore.rows['task/laundry']!['data'], {'title': 'Wäsche (Sam)'});
 
+    // Geteilter Space mit verschlüsselter Meta (z. B. Akte eines Kindes).
+    final shared = await aSync.createSharedSpace(familyId: familyId, members: [samAcc.userId], meta: {'profile': 'p-kind'});
+    final shid = shared['space_id'] as String;
+    aStore.write('note', 'n1', {'text': 'Impfung'}, aSync.stamp());
+    await aSync.syncSpace(shid);
+    final seen = (await sam.spaces(app: 'household')).firstWhere((s) => s['space_id'] == shid);
+    expect(await sSync.openMeta(seen), {'profile': 'p-kind'});
+    await sSync.syncSpace(shid);
+    expect(sStore.rows['note/n1']!['data'], {'text': 'Impfung'});
+    await aSync.setMeta(shid, {'profile': 'p-kind', 'v': 2});
+    expect(await sSync.openMeta(await sam.space(shid)), {'profile': 'p-kind', 'v': 2});
+    await alex.removeSpaceMember(shid, samAcc.userId);
+    expect((await sam.spaces(app: 'household')).where((s) => s['space_id'] == shid), isEmpty);
+
     // Zweite App desselben Kontos per Kopplungs-Link.
     final link = await alex.createDeviceLink();
     final secret = await HubApi.fetchLink(HubLink.tryParse(link.encode()) as DeviceLink);

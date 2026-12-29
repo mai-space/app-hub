@@ -156,6 +156,18 @@ class HubApi {
   Future<Map<String, dynamic>> createSpace(Map<String, dynamic> body) async =>
       await _call('POST', '/v1/spaces', body: body) as Map<String, dynamic>;
 
+  /// Meta eines Space setzen (seal_sym, aad = "mai-hub-1/meta|" ‖ space_id, § 7.3).
+  Future<Map<String, dynamic>> setSpaceMeta(String spaceId, String metaB64u) async =>
+      await _call('PATCH', '/v1/spaces/$spaceId', body: {'meta': metaB64u}) as Map<String, dynamic>;
+
+  /// Geteilter Space: Mitglied hinzufügen (nur Ersteller, § 7.3).
+  Future<Map<String, dynamic>> addSpaceMember(String spaceId, String userId) async =>
+      await _call('POST', '/v1/spaces/$spaceId/members', body: {'user_id': userId}) as Map<String, dynamic>;
+
+  /// Geteilter Space: Mitglied entfernen (danach rotiert der nächste Client).
+  Future<void> removeSpaceMember(String spaceId, String userId) =>
+      _call('DELETE', '/v1/spaces/$spaceId/members/$userId');
+
   Future<List<Map<String, dynamic>>> wraps(String spaceId) async =>
       ((await _call('GET', '/v1/spaces/$spaceId/keys') as Map)['wraps'] as List).cast<Map<String, dynamic>>();
 
